@@ -1,0 +1,45 @@
+name: API tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  restassured-java:
+    name: REST Assured + Java (Cucumber)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Download dependencies (retry on Maven Central rate limiting)
+        run: |
+          for attempt in 1 2 3 4; do
+            if mvn -B -q dependency:resolve dependency:resolve-plugins; then
+              exit 0
+            fi
+            echo "Dependency download failed (attempt $attempt, often Maven Central HTTP 429); retrying in 60s"
+            sleep 60
+          done
+          exit 1
+
+      - name: Run Cucumber suite
+        run: mvn -B test
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: restassured-java-reports
+          path: |
+            target/cucumber-reports
+            target/surefire-reports
+          if-no-files-found: ignore
