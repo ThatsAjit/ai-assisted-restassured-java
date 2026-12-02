@@ -143,10 +143,10 @@ public final class SelfHealingFields {
         List<String> keyPaths = new ArrayList<>();
         collectPaths(root, "", keyPaths);
         for (String variant : intentVariants(intent, path)) {
+            // whole path first ("network.name" for "network name"), then the leaf key alone ("bookingid" for "booking id")
             for (String keyPath : keyPaths) {
-                String leaf = keyPath.substring(keyPath.lastIndexOf('.') + 1);
-                if (normalise(leaf).equals(variant) && tryPath(response, keyPath) != null) {
-                    record(path, keyPath, intent, "heuristic", "key \"" + leaf + "\" matches the intent by normalised name");
+                if (normalise(keyPath).endsWith(variant) && tryPath(response, keyPath) != null) {
+                    record(path, keyPath, intent, "heuristic", "path \"" + keyPath + "\" matches the intent by normalised name");
                     return keyPath;
                 }
             }
