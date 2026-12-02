@@ -47,4 +47,12 @@ public final class ConfigReader {
     public static int timeoutSeconds() {
         return Integer.parseInt(get("timeout.seconds"));
     }
+
+    public static int getInt(String key) {
+        return Integer.parseInt(get(key));
+    }
+
+    public static boolean getBoolean(String key) {
+        return Boolean.parseBoolean(get(key));
+    }
 }

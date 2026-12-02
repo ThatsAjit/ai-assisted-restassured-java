@@ -5,7 +5,7 @@
     <modelVersion>4.0.0</modelVersion>
 
     <groupId>com.hotel</groupId>
-    <artifactId>reservation-restassured-java-bdd</artifactId>
+    <artifactId>ai-assisted-restassured-java-bdd</artifactId>
     <version>1.0.0</version>
     <packaging>jar</packaging>
     <name>Hotel Reservation REST Assured Java BDD Framework</name>
@@ -18,6 +18,7 @@
         <testng.version>7.10.2</testng.version>
         <jackson.version>2.18.2</jackson.version>
         <slf4j.version>2.0.16</slf4j.version>
+        <anthropic.version>3.3.0</anthropic.version>
         <!-- Overridable from the command line: -Dbase.url=... -Dcucumber.filter.tags=@booking -->
         <base.url>https://restful-booker.herokuapp.com</base.url>
         <cucumber.filter.tags></cucumber.filter.tags>
@@ -64,6 +65,11 @@
             <scope>test</scope>
         </dependency>
         <dependency>
+            <groupId>com.anthropic</groupId>
+            <artifactId>anthropic-java</artifactId>
+            <version>${anthropic.version}</version>
+        </dependency>
+        <dependency>
             <groupId>org.slf4j</groupId>
             <artifactId>slf4j-api</artifactId>
             <version>${slf4j.version}</version>
@@ -81,6 +87,14 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
                 <version>3.13.0</version>
+            </plugin>
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <version>3.5.0</version>
+                <configuration>
+                    <mainClass>com.hotel.api.ai.ScenarioDrafter</mainClass>
+                </configuration>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

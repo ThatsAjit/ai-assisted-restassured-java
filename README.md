@@ -1,92 +1,96 @@
-# Hotel Reservation API Automation (REST Assured + Java, Cucumber BDD)
+# AI-Assisted API Automation Framework (REST Assured + Java, Cucumber BDD, Claude)
 
-REST Assured / Cucumber-JVM / TestNG framework (Java 17, Maven) for the public
-[Restful Booker](https://restful-booker.herokuapp.com/apidoc) hotel booking API. Covers the health
-endpoint, token authentication and the full booking lifecycle: create, read, list, filter, full and
-partial update, delete, plus the 403 and 404 paths.
+[![API tests](https://github.com/ThatsAjit/ai-assisted-restassured-java/actions/workflows/api-tests.yml/badge.svg)](https://github.com/ThatsAjit/ai-assisted-restassured-java/actions/workflows/api-tests.yml)
 
-The login (admin / password123) is the API's published demo account and lives in
-`src/test/resources/config.properties` (`demo.username`, `demo.password`, overridable by
-`-Ddemo.username=` or the env vars `DEMO_USERNAME` / `DEMO_PASSWORD`). It is not a secret.
+The [reservation-restassured-java](https://github.com/ThatsAjit/reservation-restassured-java) framework
+(REST Assured 5, Cucumber-JVM 7, TestNG, service classes, JSON schema validation, Restful Booker API)
+extended with an AI layer built on the Anthropic Java SDK. The existing services, steps and features
+are unchanged; the AI layer sits underneath them.
 
-Scenarios are written in Gherkin under `src/test/resources/features`. Step definitions call service
-classes (one per API resource, the API equivalent of page objects) and share a per-scenario
-`ScenarioContext` through PicoContainer. Every scenario's HTTP transcript is attached to the
-Cucumber report, and bookings a scenario created are deleted afterwards.
+| Capability | What it does | Offline fallback (no API key) |
+|---|---|---|
+| **Self-healing response fields** | When an expected JSON path no longer resolves (the API renamed or moved a field), the framework sends the value's *intent* ("the booking id", "guest first name"), the broken path and the actual response body to Claude, gets the current path back as JSON, verifies it against the response, caches it for the run and writes it to `target/ai/field-heals.json` for review. Every heal is attached to the scenario in the Cucumber report. | The intent and the broken path's leaf are matched against every key in the response by normalised name (case, spaces, underscores and dashes ignored), most specific variant first. |
+| **Failure triage** | On a failed scenario the error and the scenario's HTTP transcript (every request and response) go to Claude, which attaches a short Markdown diagnosis (summary, likely cause, evidence, suggested fix, API defect vs contract change vs test vs data vs environment). | A structured summary of the same facts. |
+| **Scenario drafting** | `ScenarioDrafter` turns a plain-English requirement into a `.feature` file that uses **only the step definitions that already exist** (it scans the step classes). Drafts land in `features/drafts/` tagged `@draft`. | Not available: the drafter reports that it needs a key. |
 
-Matching UI frameworks for the same site: `reservation-selenium-java` and `reservation-playwright-dotnet`.
+Every scenario's report also carries one line of Claude usage (calls, input/output tokens), or a note
+that the run was offline.
 
-Notes:
+## Scenarios (17)
 
-- The demo API is shared. Scenarios create their own booking with a run-unique last name and never rely on existing data.
-- Restful Booker answers `418 I'm a teapot` when the `Accept` header lists several media types, which is REST Assured's default; the client sends a single `application/json`.
-- The API's own quirks are asserted as they are: DELETE returns 201, a body missing required fields returns 500, and wrong credentials return 200 with a `reason`.
-
-## Features and scenarios (14)
+The 14 scenarios of the base framework (health, auth, booking, booking changes) plus:
 
 | Feature (tag) | Scenario |
 |---|---|
-| health (`@health`) | The health endpoint reports the service is up |
-| auth (`@auth`) | Valid credentials return a token |
-| auth | Wrong credentials are rejected with a reason |
-| booking (`@booking`) | Creating a booking returns an id and echoes the booking |
-| booking | A created booking can be fetched by id |
-| booking | Fetching an unknown booking returns 404 |
-| booking | The booking list includes a newly created booking |
-| booking | Bookings can be filtered by last name |
-| booking | Creating a booking without the required fields fails |
-| changes (`@changes`) | A full update with a token replaces the booking |
-| changes | A partial update changes only the given fields |
-| changes | An update without a token is forbidden |
-| changes | Deleting a booking with a token removes it |
-| changes | Deleting a booking without a token is forbidden |
+| ai-assisted (`@ai`) | A booking id read through a legacy path is healed from the intent |
+| ai-assisted | Two legacy guest-name paths are healed and the values still match what was sent |
+| ai-assisted | A healed path is cached and reused instead of being healed again |
 
-Responses are also validated against JSON schemas in `src/test/resources/schemas`.
+The `@ai` scenarios create a real booking, then read it back through paths from an older contract
+(`id`, `booking.firstName`, `booking.dates.checkIn`, `booking.price`) and assert on the heal log: what
+was healed, by whom (Claude when online, heuristic when offline), and that a healed path is served
+from the cache afterwards. Offline, the four heal to `bookingid`, `booking.firstname`,
+`booking.bookingdates.checkin` and `booking.totalprice`.
 
 ## Running
 
-Requirements: JDK 17 or newer and Maven 3.9.
+Requirements: JDK 17+, Maven 3.9.
 
 ```powershell
 mvn test
 ```
 
-Run one feature by tag:
+With Claude (set the key in the environment, never in a file):
 
 ```powershell
-mvn test "-Dcucumber.filter.tags=@changes"
+$env:ANTHROPIC_API_KEY = "<your key>"; mvn test "-Dcucumber.filter.tags=@ai"
+```
+
+Draft a scenario from a requirement (needs the key):
+
+```powershell
+mvn -q compile exec:java "-Dai.requirement=A guest creates a booking, updates the price and deletes it"
 ```
 
 | Setting | Property / env var | Default |
 |---|---|---|
-| Base URL | `-Dbase.url` / `BASE_URL` | `https://restful-booker.herokuapp.com` |
-| Demo account | `-Ddemo.username`, `-Ddemo.password` / `DEMO_USERNAME`, `DEMO_PASSWORD` | the published admin login |
-| Timeout | `-Dtimeout.seconds` / `TIMEOUT_SECONDS` | `30` |
+| AI on/off | `-Dai.enabled` / `AI_ENABLED` | `true` (still offline without `ANTHROPIC_API_KEY`) |
+| Model | `-Dai.model` / `AI_MODEL` | `claude-opus-5-5` |
+| Effort | `-Dai.effort` / `AI_EFFORT` | `low` |
+| Body size sent | `-Dai.body.max.chars` | `12000` |
+| Base URL / timeout / demo credentials | as in the base framework | restful-booker.herokuapp.com |
 
-Reports: `target/cucumber-reports/cucumber.html` (with the HTTP transcript per scenario) and
-`cucumber.json`; TestNG output under `target/surefire-reports`.
+Reports: `target/cucumber-reports/cucumber.html` (HTTP transcript, self-healing log, failure triage and
+AI usage per scenario) and `target/ai/field-heals.json` (every healed path of the run, to fix in the steps).
 
 ## Continuous integration
 
-`.github/workflows/api-tests.yml` runs the suite on every push and pull request to `main` and uploads the reports.
+`.github/workflows/api-tests.yml` runs the suite on every push. It passes the `ANTHROPIC_API_KEY`
+repository secret to the run when one is configured and runs offline otherwise, so the build is green
+either way; `target/ai` is uploaded with the reports.
+
+## Design notes
+
+- `AiAssistant` is the only class that talks to the API. Any API error returns empty and the caller
+  falls back, so the suite never fails *because of* the AI.
+- `SelfHealingFields.read(response, path, intent)` is the entry point; the original path is always
+  tried first, and a cached replacement is dropped if the original resolves again.
+- A healed path is a contract-drift signal, not a fix: review `field-heals.json`, then update the
+  steps and the JSON schemas.
+- Only the response body, the intent, the error and the HTTP transcript are sent to the model.
 
 ## Layout
 
 ```
-pom.xml
 src/main/java/com/hotel/api/
-  config/ConfigReader.java        config.properties + system property / env overrides
-  client/ApiClient.java           base request specification (base URL, JSON, timeouts, log filter)
-  client/TrafficLogFilter.java    records requests and responses for the report
-  services/AuthService.java       POST /auth
-  services/BookingService.java    /booking and /ping
+  ai/AiAssistant.java            Anthropic SDK wrapper, online/offline switch, usage summary
+  ai/SelfHealingFields.java      heal with Claude or heuristics, run cache, field-heals.json, heal events
+  ai/FailureTriage.java          Markdown diagnosis of a failed scenario from the HTTP transcript
+  ai/ScenarioDrafter.java        requirement -> .feature using existing steps (mvn exec:java)
+  client/, config/, services/    base framework (ConfigReader gains getInt/getBoolean)
 src/test/java/com/hotel/api/bdd/
-  hooks/Hooks.java                cleanup of created bookings, transcript attachment
-  steps/                          CommonSteps, AuthSteps, BookingSteps
-  support/ScenarioContext.java    per-scenario state (services, last response, token, booking id)
-  runners/TestRunner.java         Cucumber + TestNG runner
-src/test/resources/
-  features/                       health, auth, booking, booking-changes
-  schemas/                        booking, created-booking, booking-list
-  config.properties
+  hooks/Hooks.java               transcript, heal log, triage on failure, AI usage line, cleanup
+  steps/AiSteps.java             legacy-path steps for the @ai feature
+  steps/, support/, runners/     base framework
+src/test/resources/features/    health, auth, booking, booking-changes, ai-assisted; drafts/ for generated features
 ```
